@@ -245,6 +245,109 @@
     .upload-remove:hover::after {
       background: #b91c1c;
     }
+    .info-tip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      margin-left: 0.35rem;
+    }
+    .info-tip-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.1rem;
+      height: 1.1rem;
+      border-radius: 999px;
+      border: 1px solid #1fb8b0;
+      background: #fff;
+      color: #0f8f89;
+      font-size: 0.65rem;
+      font-weight: 800;
+      line-height: 1;
+      cursor: help;
+      padding: 0;
+    }
+    .info-tip-panel {
+      position: absolute;
+      left: 0;
+      top: calc(100% + 0.45rem);
+      z-index: 40;
+      width: min(20rem, 78vw);
+      padding: 0.75rem 0.85rem;
+      border-radius: 0.75rem;
+      border: 1px solid #d7e2ea;
+      background: #fff;
+      box-shadow: 0 14px 40px rgba(11, 31, 58, 0.12);
+      color: #5b6b7c;
+      font-size: 0.75rem;
+      font-weight: 500;
+      line-height: 1.45;
+      text-transform: none;
+      letter-spacing: normal;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+    }
+    .info-tip-panel ol {
+      margin: 0.4rem 0 0;
+      padding-left: 1.1rem;
+    }
+    .info-tip-panel li + li {
+      margin-top: 0.35rem;
+    }
+    .info-tip:hover .info-tip-panel,
+    .info-tip:focus-within .info-tip-panel,
+    .info-tip.is-open .info-tip-panel {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .aa-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: rgba(11, 31, 58, 0.45);
+    }
+    .aa-modal-overlay[hidden] {
+      display: none !important;
+    }
+    .aa-modal {
+      width: min(28rem, 100%);
+      border-radius: 1rem;
+      border: 1px solid #d7e2ea;
+      background: #fff;
+      box-shadow: 0 22px 55px rgba(11, 31, 58, 0.18);
+      padding: 1.25rem 1.35rem;
+    }
+    .aa-modal h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #0b1f3a;
+    }
+    .aa-modal ol {
+      margin: 0.85rem 0 0;
+      padding-left: 1.15rem;
+      color: #5b6b7c;
+      font-size: 0.875rem;
+      line-height: 1.5;
+    }
+    .aa-modal li + li {
+      margin-top: 0.45rem;
+    }
+    .aa-modal .aa-email {
+      font-weight: 700;
+      color: #0f8f89;
+      word-break: break-all;
+    }
   </style>
   {% block head %}{% endblock %}
 </head>

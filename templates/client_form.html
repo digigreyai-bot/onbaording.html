@@ -301,18 +301,33 @@
             <input type="email" name="marketpulse__email" value="{{ payload.get('marketpulse__email', '') }}" data-autosave class="field-input mt-1" />
           </div>
           <div>
-            <label class="text-sm font-semibold text-aa-navy">Email app password <span class="req">*</span></label>
+            <label class="text-sm font-semibold text-aa-navy">
+              Email app password <span class="req">*</span>
+              <span class="info-tip" tabindex="0" data-info-tip aria-label="How to create an app password">
+                <button type="button" class="info-tip-btn" aria-hidden="true">i</button>
+                <span class="info-tip-panel" role="tooltip">
+                  <strong class="text-aa-navy">How to create an app password</strong>
+                  <ol>
+                    <li>Open your email account settings.</li>
+                    <li>Turn on 2-step verification (2FA) if it is not already on.</li>
+                    <li>Search for App passwords.</li>
+                    <li>Create an app. Name it <span class="font-semibold text-aa-tealDeep">agentassist</span> (or any name).</li>
+                    <li>Copy the code and paste it in this field.</li>
+                  </ol>
+                </span>
+              </span>
+            </label>
             {% if payload.get('marketpulse__app_password') %}
             <p class="text-xs text-emerald-700 mt-1 mb-1">Already saved. Leave blank to keep.</p>
             {% endif %}
             <input type="password" name="marketpulse__app_password" data-autosave autocomplete="new-password" class="field-input mt-1" placeholder="16-character app password" />
-            <p class="text-xs text-aa-muted mt-1">Use an app password, not your normal email password.</p>
+            <p class="text-xs text-aa-muted mt-1">Use an app password, not your normal email password. Hover the <span class="font-semibold text-aa-tealDeep">i</span> for steps.</p>
           </div>
         </div>
       </section>
       {% endif %}
 
-      {# Lead lists feed AI calling (LeadFlow / Call Pilot), not Market Pulse email. #}
+      {# Lead lists feed Lead Flow / Call Pilot, not Market Pulse email. #}
       {% if show_lead_database %}
       <section class="section-card">
         <h2 class="text-sm font-bold uppercase tracking-wider text-aa-tealDeep mb-4">Lead Database</h2>
@@ -339,10 +354,57 @@
     </form>
   </div>
 </div>
+
+<div id="metaAccessModal" class="aa-modal-overlay" hidden>
+  <div class="aa-modal" role="dialog" aria-modal="true" aria-labelledby="metaAccessTitle">
+    <h3 id="metaAccessTitle">Give Facebook / Instagram page access</h3>
+    <ol>
+      <li>Open <strong class="text-aa-navy">Meta Business Suite</strong>.</li>
+      <li>Go to <strong class="text-aa-navy">Settings</strong>, then <strong class="text-aa-navy">Page access</strong>.</li>
+      <li>
+        Enter this email:
+        <span class="aa-email" id="metaAccessEmail">agentassist010@gmail.com</span>
+        <button type="button" id="copyMetaEmailBtn" class="ml-1 text-xs font-semibold text-aa-tealDeep hover:text-aa-navy">Copy</button>
+      </li>
+      <li>Grant <strong class="text-aa-navy">complete access</strong> to your Page (and linked Instagram if prompted).</li>
+    </ol>
+    <p class="mt-3 text-xs text-aa-muted">After you finish, you can continue connecting Facebook/Instagram from the button row.</p>
+    <div class="mt-4 flex flex-wrap justify-end gap-2">
+      <button type="button" id="metaAccessContinueBtn" class="px-3 py-2 rounded-lg border border-aa-teal text-xs font-semibold text-aa-tealDeep bg-white">
+        Continue to Facebook login
+      </button>
+      <button type="button" id="metaAccessCloseBtn" class="px-3 py-2 rounded-lg btn-brand text-white text-xs font-semibold">
+        Got it
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
   (function () {
     const frame = document.getElementById("socialConnectFrame");
     const reloadBtn = document.getElementById("reloadSocialFrame");
+    const metaModal = document.getElementById("metaAccessModal");
+    const metaClose = document.getElementById("metaAccessCloseBtn");
+    const metaContinue = document.getElementById("metaAccessContinueBtn");
+    const copyEmailBtn = document.getElementById("copyMetaEmailBtn");
+    const metaEmail = document.getElementById("metaAccessEmail");
+
+    function openMetaAccessModal() {
+      if (!metaModal) return;
+      metaModal.hidden = false;
+    }
+    function closeMetaAccessModal() {
+      if (!metaModal) return;
+      metaModal.hidden = true;
+    }
+    function postToConnectFrame(payload) {
+      if (!frame || !frame.contentWindow) return;
+      try {
+        frame.contentWindow.postMessage(payload, "*");
+      } catch (_) {}
+    }
+
     if (frame && reloadBtn) {
       reloadBtn.addEventListener("click", () => {
         try {
@@ -353,6 +415,54 @@
         }
       });
     }
+
+    window.addEventListener("message", (ev) => {
+      const data = ev.data || {};
+      if (data.source !== "avatar-studio-connect") return;
+      if (data.type === "meta-page-access-help") {
+        openMetaAccessModal();
+      }
+    });
+
+    metaClose?.addEventListener("click", closeMetaAccessModal);
+    metaModal?.addEventListener("click", (ev) => {
+      if (ev.target === metaModal) closeMetaAccessModal();
+    });
+    metaContinue?.addEventListener("click", () => {
+      closeMetaAccessModal();
+      postToConnectFrame({
+        source: "aa-onboarding",
+        type: "meta-page-access-continue",
+      });
+    });
+    copyEmailBtn?.addEventListener("click", async () => {
+      const value = (metaEmail?.textContent || "agentassist010@gmail.com").trim();
+      try {
+        await navigator.clipboard.writeText(value);
+        copyEmailBtn.textContent = "Copied";
+        setTimeout(() => {
+          copyEmailBtn.textContent = "Copy";
+        }, 1400);
+      } catch (_) {
+        copyEmailBtn.textContent = "Copy failed";
+        setTimeout(() => {
+          copyEmailBtn.textContent = "Copy";
+        }, 1400);
+      }
+    });
+
+    document.querySelectorAll("[data-info-tip]").forEach((tip) => {
+      const btn = tip.querySelector(".info-tip-btn");
+      btn?.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        tip.classList.toggle("is-open");
+      });
+    });
+    document.addEventListener("click", (ev) => {
+      document.querySelectorAll("[data-info-tip].is-open").forEach((tip) => {
+        if (!tip.contains(ev.target)) tip.classList.remove("is-open");
+      });
+    });
   })();
 
   const CHUNK_BYTES = 2 * 1024 * 1024;
