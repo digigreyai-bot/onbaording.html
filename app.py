@@ -443,8 +443,7 @@ def compute_pending(
     if "avatar-studio" in products:
         if not _has_any_slot(files, "avatar__video"):
             pending.append("Avatar video")
-        if not _has_any_slot(files, "avatar__voice_sample"):
-            pending.append("Voice sample")
+        # Voice sample is optional; video is the required likeness input.
 
     # Smart Grid content sources are optional (no required asterisk on the form).
 
