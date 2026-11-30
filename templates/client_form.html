@@ -234,7 +234,11 @@
               {% endfor %}
             </div>
             <input type="file" data-upload-group="avatar__video" accept="video/*,.mp4,.mov,.webm,.mkv" class="field-input" multiple />
-            <p class="text-xs text-aa-muted mt-1">For optimal results, record 40 to 60 seconds of clear video and say this phrase out loud: &quot;The quick brown fox jumps over the lazy dog.&quot; Max {{ max_files_per_field }} files.</p>
+            <p class="mt-1 space-y-1 text-xs leading-relaxed text-aa-muted">
+              <span class="block">Record 40 to 60 seconds of clear video.</span>
+              <span class="block">Say this out loud: &quot;The quick brown fox jumps over the lazy dog.&quot;</span>
+              <span class="block">Up to {{ max_files_per_field }} files.</span>
+            </p>
             <div class="live-recorder mt-3" data-recorder="video" data-upload-base="avatar__video">
               <p class="text-xs font-semibold text-aa-navy mb-2">Or record live with your camera</p>
               <video class="recorder-preview hidden" playsinline muted></video>
@@ -259,7 +263,10 @@
               {% endfor %}
             </div>
             <input type="file" data-upload-group="avatar__voice_sample" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="field-input" multiple />
-            <p class="text-xs text-aa-muted mt-1">Clear voice recording, about 30–60 seconds. Max {{ max_files_per_field }} files.</p>
+            <p class="mt-1 space-y-1 text-xs leading-relaxed text-aa-muted">
+              <span class="block">Clear voice recording, about 30 to 60 seconds.</span>
+              <span class="block">Up to {{ max_files_per_field }} files.</span>
+            </p>
             <div class="live-recorder mt-3" data-recorder="audio" data-upload-base="avatar__voice_sample">
               <p class="text-xs font-semibold text-aa-navy mb-2">Or record live with your microphone</p>
               {# Native controls; Web Audio drives sound when HTML webm playback is silent in Chrome #}
