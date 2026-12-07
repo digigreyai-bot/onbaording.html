@@ -760,6 +760,42 @@ async def api_get_invite_by_token(
     }
 
 
+class InviteConnectUrlsBody(BaseModel):
+    connect_url_avatar: Optional[str] = None
+    connect_url_vtour: Optional[str] = None
+    connect_url_smartgrid: Optional[str] = None
+
+
+@app.patch("/api/invites/by-token/{token}/connect-urls")
+async def api_patch_invite_connect_urls_by_token(
+    token: str,
+    payload: InviteConnectUrlsBody = Body(...),
+    x_onboarding_api_key: Optional[str] = Header(default=None, alias="X-Onboarding-Api-Key"),
+):
+    """Remint Social Connect iframe URLs without changing the branded form token."""
+    auth_error = require_api_key(x_onboarding_api_key)
+    if auth_error:
+        return auth_error
+    invite = db.get_invite_by_token(token)
+    if not invite:
+        return JSONResponse({"error": "Invite not found"}, status_code=404)
+    updated = db.update_invite_connect_urls(
+        invite["id"],
+        connect_url_avatar=payload.connect_url_avatar,
+        connect_url_vtour=payload.connect_url_vtour,
+        connect_url_smartgrid=payload.connect_url_smartgrid,
+    )
+    if not updated:
+        return JSONResponse({"error": "Invite not found"}, status_code=404)
+    return {
+        "inviteId": updated["id"],
+        "token": updated.get("token"),
+        "connect_url_avatar": updated.get("connect_url_avatar"),
+        "connect_url_vtour": updated.get("connect_url_vtour"),
+        "connect_url_smartgrid": updated.get("connect_url_smartgrid"),
+    }
+
+
 SENSITIVE_PAYLOAD_KEYS = (
     "app_password",
     "password",

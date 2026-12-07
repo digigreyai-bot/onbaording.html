@@ -187,6 +187,47 @@ def get_invite_by_token(token: str) -> Optional[Dict[str, Any]]:
     return _row_to_dict(row)
 
 
+def update_invite_connect_urls(
+    invite_id: int,
+    connect_url_avatar: Optional[str] = None,
+    connect_url_vtour: Optional[str] = None,
+    connect_url_smartgrid: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Refresh Social Connect iframe URLs without minting a new form token."""
+    invite = get_invite(invite_id)
+    if not invite:
+        return None
+    avatar = (
+        (connect_url_avatar if connect_url_avatar is not None else invite.get("connect_url_avatar") or "")
+        or ""
+    ).strip() or None
+    vtour = (
+        (connect_url_vtour if connect_url_vtour is not None else invite.get("connect_url_vtour") or "")
+        or ""
+    ).strip() or None
+    smart = (
+        (
+            connect_url_smartgrid
+            if connect_url_smartgrid is not None
+            else invite.get("connect_url_smartgrid") or ""
+        )
+        or ""
+    ).strip() or None
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE invites SET
+              connect_url = ?,
+              connect_url_avatar = ?,
+              connect_url_vtour = ?,
+              connect_url_smartgrid = ?
+            WHERE id = ?
+            """,
+            (avatar, avatar, vtour, smart, invite_id),
+        )
+    return get_invite(invite_id)
+
+
 def list_invites() -> List[Dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
