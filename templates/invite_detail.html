@@ -5,7 +5,7 @@
   <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8 space-y-6">
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
       <div>
-        <a href="/admin" class="text-sm text-teal-800 underline">← Back</a>
+        <a href="{{ request.state.ops_prefix }}/admin" class="text-sm text-teal-800 underline">← Back</a>
         <h1 class="text-2xl font-bold text-slate-800 mt-2">{{ invite.label }}</h1>
         <p class="text-sm text-slate-600">Status:
           {% if invite.status == "submitted" %}
@@ -90,7 +90,7 @@
         {% for key, fname in submission.files.items() %}
         <li>
           <span class="text-slate-600">{{ key }}:</span>
-          <a class="text-teal-800 underline font-medium" href="/admin/files/{{ submission.id }}/{{ key }}">{{ fname }}</a>
+          <a class="text-teal-800 underline font-medium" href="{{ request.state.ops_prefix }}/admin/files/{{ submission.id }}/{{ key }}">{{ fname }}</a>
         </li>
         {% endfor %}
       </ul>

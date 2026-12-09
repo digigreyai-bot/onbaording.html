@@ -4,7 +4,7 @@
 <div class="max-w-5xl mx-auto px-4 py-6 md:py-10">
   <header class="mb-6 md:mb-8">
     <div class="flex items-center justify-between gap-4">
-      <img src="/static/logo-light-1.png" alt="AgentAssist+" class="h-11 md:h-12 w-auto shrink-0" width="160" height="48" />
+      <img src="{{ request.state.ops_prefix }}/static/logo-light-1.png" alt="AgentAssist+" class="h-11 md:h-12 w-auto shrink-0" width="160" height="48" />
       <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight text-aa-teal uppercase text-right">Client Onboarding</h1>
     </div>
     <div class="mt-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -15,7 +15,7 @@
         <p class="text-aa-muted mt-2 max-w-2xl">
           Complete your AgentAssist+ setup below. Progress saves automatically as you fill each field. Submit when everything required is ready.
         </p>
-      </div>
+    </div>
       <div class="flex flex-col items-start md:items-end gap-2 shrink-0">
         <div id="saveStatus" class="save-pill text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-aa-line text-aa-muted">
           Waiting for changes
@@ -50,7 +50,7 @@
           <div>
             <label class="text-sm font-semibold text-aa-navy">Company name <span class="req">*</span></label>
             <input name="common__company" value="{{ company }}" data-autosave class="field-input mt-1" autocomplete="organization" />
-          </div>
+        </div>
           <div>
             <label class="text-sm font-semibold text-aa-navy">Phone number <span class="req">*</span></label>
             <div class="phone-box mt-1">
@@ -86,10 +86,10 @@
                   <option value="{{ code }}" data-iso="{{ iso }}" {% if phone_dial == code %}selected{% endif %}>{{ short }} {{ code }}</option>
                   {% endfor %}
                 </select>
-              </div>
+            </div>
               <span class="phone-dial" id="phoneDialDisplay">{{ phone_dial or '+1' }}</span>
               <input id="phoneVisible" type="tel" value="{{ phone_national }}" class="phone-number" autocomplete="tel-national" inputmode="tel" placeholder="Enter phone number" />
-            </div>
+          </div>
             <input type="hidden" name="common__phone" id="phoneFull" value="{{ phone }}" data-autosave />
             <input type="hidden" name="common__phone_dial" id="phoneDial" value="{{ phone_dial or '+1' }}" data-autosave />
             <input type="hidden" name="common__phone_national" id="phoneNational" value="{{ phone_national }}" data-autosave />
@@ -97,7 +97,7 @@
           <div>
             <label class="text-sm font-semibold text-aa-navy">City <span class="req">*</span></label>
             <input name="common__city" value="{{ city }}" data-autosave class="field-input mt-1" autocomplete="address-level2" />
-          </div>
+            </div>
           <div>
             <label class="text-sm font-semibold text-aa-navy">Country <span class="req">*</span></label>
             <input name="common__country" value="{{ country }}" data-autosave class="field-input mt-1" autocomplete="country-name" />
@@ -113,12 +113,12 @@
             <p class="text-sm text-aa-muted mt-1 max-w-2xl">
               Connect YouTube, TikTok, Facebook/Instagram, and LinkedIn. Each platform opens a secure popup. Stay on this page while you connect.
             </p>
-          </div>
+            </div>
           <button type="button" id="reloadSocialFrame"
                   class="px-3 py-2 rounded-lg border border-aa-line text-xs font-semibold text-aa-navy bg-white self-start">
             Refresh status
           </button>
-        </div>
+          </div>
 
         {% if connect_embed_url %}
         <iframe
@@ -132,7 +132,7 @@
           referrerpolicy="no-referrer-when-downgrade"
           allow="clipboard-write"
         ></iframe>
-        {% endif %}
+          {% endif %}
       </section>
       {% endif %}
 
@@ -154,7 +154,7 @@
             <input type="file" data-upload-group="common__logo" accept="image/*,.pdf,.png,.jpg,.jpeg,.webp,.svg" class="field-input" multiple />
             <p class="text-xs text-aa-muted mt-1">Max {{ max_files_per_field }} files.</p>
           </div>
-          {% endif %}
+            {% endif %}
           <div>
             <label class="text-sm font-semibold text-aa-navy">Brand tagline</label>
             <input name="common__tagline" value="{{ payload.get('common__tagline', payload.get('smartgrid__tagline', '')) }}" data-autosave class="field-input mt-1" placeholder="Short line under your brand name" />
@@ -197,7 +197,7 @@
           </div>
         </div>
       </section>
-      {% endif %}
+            {% endif %}
 
       {% if show_shared_projects %}
       <section class="section-card">
@@ -230,9 +230,9 @@
               <div class="flex items-center gap-2 text-xs" data-file-status="{{ item.field }}">
                 <span class="text-emerald-700">Uploaded: {{ item.name }}</span>
                 <button type="button" class="upload-remove" data-remove-upload="{{ item.field }}" data-upload-base="avatar__video" aria-label="Remove file" title="Remove">×</button>
-              </div>
+          </div>
               {% endfor %}
-            </div>
+        </div>
             <input type="file" data-upload-group="avatar__video" accept="video/*,.mp4,.mov,.webm,.mkv" class="field-input" multiple />
             <p class="mt-1 space-y-1 text-xs leading-relaxed text-aa-muted">
               <span class="block">Record 40 to 60 seconds of clear video.</span>
@@ -249,7 +249,7 @@
                 <button type="button" class="recorder-stop px-3 py-2 rounded-lg border border-aa-line text-xs font-semibold text-aa-navy bg-white hidden">Stop</button>
                 <button type="button" class="recorder-use px-3 py-2 rounded-lg border border-aa-teal text-xs font-semibold text-aa-tealDeep bg-white hidden">Use recording</button>
                 <button type="button" class="recorder-discard px-3 py-2 rounded-lg border border-aa-line text-xs font-semibold text-aa-muted bg-white hidden">Discard</button>
-              </div>
+        </div>
               <p class="recorder-status text-xs text-aa-muted mt-2"></p>
             </div>
           </div>
@@ -326,7 +326,7 @@
           </div>
         </div>
       </section>
-      {% endif %}
+            {% endif %}
 
       {# Lead lists feed Lead Flow / Call Pilot, not Market Pulse email. #}
       {% if show_lead_database %}
@@ -1292,8 +1292,8 @@
         const batch = files.slice(0, remaining);
         if (files.length > remaining) {
           alert("Only " + remaining + " more file(s) allowed (max " + MAX_FILES + ").");
-        }
-        try {
+      }
+      try {
           for (const file of batch) {
             const slot = nextSlot(base);
             if (!slot) break;

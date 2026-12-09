@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}AgentAssist+ Onboarding{% endblock %}</title>
-  <link rel="icon" href="/static/favicon.ico" type="image/x-icon" />
-  <link rel="shortcut icon" href="/static/favicon.ico" type="image/x-icon" />
-  <link rel="apple-touch-icon" href="/static/favicon.ico" />
+  <link rel="icon" href="{{ request.state.ops_prefix }}/static/favicon.ico" type="image/x-icon" />
+  <link rel="shortcut icon" href="{{ request.state.ops_prefix }}/static/favicon.ico" type="image/x-icon" />
+  <link rel="apple-touch-icon" href="{{ request.state.ops_prefix }}/static/favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -359,7 +359,7 @@
   <footer class="mt-10 border-t border-aa-line bg-white/90">
     <div class="max-w-5xl mx-auto px-4 py-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm text-aa-muted">
       <div class="flex items-center gap-3">
-        <img src="/static/logo-light-1.png" alt="AgentAssist+" class="h-8 w-auto" />
+        <img src="{{ request.state.ops_prefix }}/static/logo-light-1.png" alt="AgentAssist+" class="h-8 w-auto" />
         <span>© <span id="aaYear"></span> AgentAssist+. All rights reserved.</span>
       </div>
       <div class="flex flex-wrap gap-4 font-semibold">

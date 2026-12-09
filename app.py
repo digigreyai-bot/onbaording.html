@@ -131,6 +131,33 @@ def client_form_url(request: Request, token: str) -> str:
     return urljoin(app_base_url(request) + "/", f"o/{token}")
 
 
+def ops_path_prefix(request: Request) -> str:
+    """Path prefix when staff open Digigrey under dashboard /ops/digigrey/.
+
+    Prefer X-Forwarded-Prefix from nginx. Do not rely on a global OPS_PATH_PREFIX
+    on Contabo while the same process also serves public client forms.
+    """
+    hdr = (request.headers.get("x-forwarded-prefix") or "").strip().rstrip("/")
+    if hdr:
+        return hdr if hdr.startswith("/") else f"/{hdr}"
+    fallback = (os.getenv("OPS_PATH_PREFIX") or "").strip().rstrip("/")
+    if not fallback:
+        return ""
+    return fallback if fallback.startswith("/") else f"/{fallback}"
+
+
+def ops_href(request: Request, path: str) -> str:
+    """Build an absolute-path URL that stays under /ops/digigrey when prefixed."""
+    prefix = ops_path_prefix(request)
+    if not path.startswith("/"):
+        path = f"/{path}"
+    return f"{prefix}{path}" if prefix else path
+
+
+def admin_redirect(request: Request, path: str = "/admin") -> RedirectResponse:
+    return RedirectResponse(ops_href(request, path), status_code=303)
+
+
 def require_api_key(x_onboarding_api_key: Optional[str] = None) -> Optional[JSONResponse]:
     expected = ONBOARDING_HTML_API_KEY
     provided = (x_onboarding_api_key or "").strip()
@@ -185,8 +212,14 @@ def create_invite_from_payload(
     return invite, None
 
 
-def admin_redirect_login() -> RedirectResponse:
-    return RedirectResponse("/admin/login", status_code=303)
+def admin_redirect_login(request: Request) -> RedirectResponse:
+    return admin_redirect(request, "/admin/login")
+
+
+@app.middleware("http")
+async def attach_ops_prefix(request: Request, call_next):
+    request.state.ops_prefix = ops_path_prefix(request)
+    return await call_next(request)
 
 
 def notify_contabo_submitted(invite: dict, form_url: str) -> None:
@@ -555,14 +588,14 @@ def form_context(
 
 
 @app.get("/", response_class=HTMLResponse)
-def home():
-    return RedirectResponse("/admin", status_code=303)
+def home(request: Request):
+    return admin_redirect(request, "/admin")
 
 
 @app.get("/admin/login", response_class=HTMLResponse)
 def admin_login_get(request: Request):
     if auth.is_admin(request):
-        return RedirectResponse("/admin", status_code=303)
+        return admin_redirect(request, "/admin")
     if not auth.admin_password():
         return templates.TemplateResponse(
             "login.html",
@@ -579,7 +612,7 @@ async def admin_login_post(request: Request, password: str = Form(...)):
             {"request": request, "error": "Incorrect password."},
             status_code=401,
         )
-    resp = RedirectResponse("/admin", status_code=303)
+    resp = admin_redirect(request, "/admin")
     resp.set_cookie(
         auth.COOKIE_NAME,
         auth.make_session_cookie(),
@@ -591,8 +624,8 @@ async def admin_login_post(request: Request, password: str = Form(...)):
 
 
 @app.post("/admin/logout")
-def admin_logout():
-    resp = RedirectResponse("/admin/login", status_code=303)
+def admin_logout(request: Request):
+    resp = admin_redirect(request, "/admin/login")
     resp.delete_cookie(auth.COOKIE_NAME)
     return resp
 
@@ -600,7 +633,7 @@ def admin_logout():
 @app.get("/admin", response_class=HTMLResponse)
 def admin_home(request: Request, notice: Optional[str] = None, error: Optional[str] = None):
     if not auth.is_admin(request):
-        return admin_redirect_login()
+        return admin_redirect_login(request)
     return templates.TemplateResponse(
         "admin_home.html",
         {
@@ -624,7 +657,7 @@ async def admin_create_invite(
     products: List[str] = Form([]),
 ):
     if not auth.is_admin(request):
-        return admin_redirect_login()
+        return admin_redirect_login(request)
 
     invite, error = create_invite_from_payload(
         label=label,
@@ -636,7 +669,7 @@ async def admin_create_invite(
     )
     if error:
         return admin_home(request, error=error)
-    return RedirectResponse(f"/admin/invites/{invite['id']}", status_code=303)
+    return admin_redirect(request, f"/admin/invites/{invite['id']}")
 
 
 class InviteCreateBody(BaseModel):
@@ -688,10 +721,10 @@ async def api_create_invite(
 @app.get("/admin/invites/{invite_id}", response_class=HTMLResponse)
 def admin_invite_detail(request: Request, invite_id: int):
     if not auth.is_admin(request):
-        return admin_redirect_login()
+        return admin_redirect_login(request)
     invite = db.get_invite(invite_id)
     if not invite:
-        return RedirectResponse("/admin", status_code=303)
+        return admin_redirect(request, "/admin")
     submission = db.get_submission_by_invite(invite_id)
     return templates.TemplateResponse(
         "invite_detail.html",
@@ -707,17 +740,17 @@ def admin_invite_detail(request: Request, invite_id: int):
 @app.get("/admin/files/{submission_id}/{field_name}")
 def admin_download_file(request: Request, submission_id: int, field_name: str):
     if not auth.is_admin(request):
-        return admin_redirect_login()
+        return admin_redirect_login(request)
     submission = db.get_submission(submission_id)
     if not submission:
-        return RedirectResponse("/admin", status_code=303)
+        return admin_redirect(request, "/admin")
     files = submission.get("files") or {}
     stored_name = files.get(field_name)
     if not stored_name:
-        return RedirectResponse(f"/admin/invites/{submission['invite_id']}", status_code=303)
+        return admin_redirect(request, f"/admin/invites/{submission['invite_id']}")
     path = db.upload_dir_for_invite(submission["invite_id"]) / stored_name
     if not path.is_file():
-        return RedirectResponse(f"/admin/invites/{submission['invite_id']}", status_code=303)
+        return admin_redirect(request, f"/admin/invites/{submission['invite_id']}")
     return FileResponse(path, filename=stored_name)
 
 

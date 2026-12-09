@@ -8,7 +8,7 @@
         <h1 class="text-3xl font-bold text-slate-800">Onboarding Admin</h1>
         <p class="text-slate-600 mt-1">Create client form links and review submitted onboarding.</p>
       </div>
-      <form method="post" action="/admin/logout">
+      <form method="post" action="{{ request.state.ops_prefix }}/admin/logout">
         <button class="px-4 py-2 rounded-lg bg-slate-200 text-slate-800 text-sm font-semibold" type="submit">Logout</button>
       </form>
     </div>
@@ -22,7 +22,7 @@
 
     <section class="p-4 rounded-xl border bg-slate-50 mb-8">
       <h2 class="font-semibold text-teal-800 mb-3">Create client invite</h2>
-      <form method="post" action="/admin/invites" class="space-y-4" id="createInviteForm">
+      <form method="post" action="{{ request.state.ops_prefix }}/admin/invites" class="space-y-4" id="createInviteForm">
         <div>
           <label class="text-sm font-medium">Client label *</label>
           <input required name="label" placeholder="e.g. Asim / ABC Realty" class="w-full border rounded px-3 py-2" />
@@ -99,7 +99,7 @@
                 {% endif %}
               </td>
               <td class="p-2 text-slate-500">{{ inv.created_at[:19] }}</td>
-              <td class="p-2"><a class="text-teal-800 font-semibold underline" href="/admin/invites/{{ inv.id }}">Open</a></td>
+              <td class="p-2"><a class="text-teal-800 font-semibold underline" href="{{ request.state.ops_prefix }}/admin/invites/{{ inv.id }}">Open</a></td>
             </tr>
             {% endfor %}
           </tbody>
