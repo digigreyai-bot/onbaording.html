@@ -868,6 +868,7 @@ def _submission_public_payload(invite: dict, submission: Optional[dict]) -> dict
         "phone": (submission or {}).get("phone") or "",
         "city": (submission or {}).get("city") or "",
         "country": (submission or {}).get("country") or "",
+        "package": normalize_package(invite.get("package") or ""),
         "payload": _mask_payload((submission or {}).get("payload") or {}),
         "files": {k: v for k, v in files.items() if v},
         "pending": (submission or {}).get("pending") or [],
