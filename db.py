@@ -81,6 +81,7 @@ def init_db() -> None:
             "connect_url_vtour",
             "connect_url_smartgrid",
             "package",
+            "billing_period",
             "email",
             "portal_user_id",
             "client_id",
@@ -151,6 +152,7 @@ def create_invite(
     connect_url_vtour: Optional[str] = None,
     connect_url_smartgrid: Optional[str] = None,
     package: Optional[str] = None,
+    billing_period: Optional[str] = None,
     email: Optional[str] = None,
     portal_user_id: Optional[str] = None,
     client_id: Optional[str] = None,
@@ -161,6 +163,7 @@ def create_invite(
     vtour = (connect_url_vtour or "").strip() or None
     smart = (connect_url_smartgrid or "").strip() or None
     pkg = (package or "").strip().lower() or None
+    billing = (billing_period or "").strip().lower() or None
     email_val = (email or "").strip() or None
     portal_id = (portal_user_id or "").strip() or None
     client = (client_id or "").strip() or None
@@ -170,9 +173,9 @@ def create_invite(
             INSERT INTO invites (
               token, label, products, connect_url,
               connect_url_avatar, connect_url_vtour, connect_url_smartgrid,
-              package, email, portal_user_id, client_id, status, created_at
+              package, billing_period, email, portal_user_id, client_id, status, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
             """,
             (
                 token,
@@ -183,6 +186,7 @@ def create_invite(
                 vtour,
                 smart,
                 pkg,
+                billing,
                 email_val,
                 portal_id,
                 client,
@@ -253,6 +257,8 @@ def update_invite_client_meta(
     portal_user_id: Optional[str] = None,
     client_id: Optional[str] = None,
     label: Optional[str] = None,
+    package: Optional[str] = None,
+    billing_period: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     invite = get_invite(invite_id)
     if not invite:
@@ -265,6 +271,12 @@ def update_invite_client_meta(
         client_id if client_id is not None else invite.get("client_id") or ""
     ).strip() or None
     next_label = (label if label is not None else invite.get("label") or "").strip() or invite.get("label")
+    next_package = (
+        package if package is not None else invite.get("package") or ""
+    ).strip().lower() or None
+    next_billing = (
+        billing_period if billing_period is not None else invite.get("billing_period") or ""
+    ).strip().lower() or None
     with connect() as conn:
         conn.execute(
             """
@@ -272,10 +284,12 @@ def update_invite_client_meta(
               email = ?,
               portal_user_id = ?,
               client_id = ?,
-              label = ?
+              label = ?,
+              package = ?,
+              billing_period = ?
             WHERE id = ?
             """,
-            (next_email, next_portal, next_client, next_label, invite_id),
+            (next_email, next_portal, next_client, next_label, next_package, next_billing, invite_id),
         )
     return get_invite(invite_id)
 

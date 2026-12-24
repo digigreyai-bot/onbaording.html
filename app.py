@@ -100,6 +100,15 @@ PACKAGE_LABELS = {
     "growth": "Growth",
     "premium": "Premium",
 }
+PACKAGE_PRODUCTS = {
+    "basic": ["avatar-studio", "smart-grid", "market-pulse"],
+    "growth": ["avatar-studio", "smart-grid", "market-pulse", "lead-flow-call", "call-pilot"],
+    "premium": ["avatar-studio", "smart-grid", "market-pulse", "lead-flow-call", "call-pilot"],
+}
+BILLING_LABELS = {
+    "monthly": "Monthly",
+    "annual": "Annually",
+}
 
 
 def normalize_package(raw: Optional[str]) -> str:
@@ -111,6 +120,19 @@ def normalize_package(raw: Optional[str]) -> str:
         if key == label.lower():
             return slug
     return ""
+
+
+def normalize_billing(raw: Optional[str]) -> str:
+    key = (raw or "").strip().lower()
+    if key in {"annual", "annually", "yearly"}:
+        return "annual"
+    if key == "monthly":
+        return "monthly"
+    return ""
+
+
+def products_for_package(package: str) -> List[str]:
+    return list(PACKAGE_PRODUCTS.get(normalize_package(package), []))
 
 
 def file_slots(base: str) -> List[str]:
@@ -219,6 +241,7 @@ def create_invite_from_payload(
     connect_url_vtour: str = "",
     connect_url_smartgrid: str = "",
     package: str = "",
+    billing_period: str = "",
     email: str = "",
     portal_user_id: str = "",
     client_id: str = "",
@@ -229,11 +252,14 @@ def create_invite_from_payload(
     vtour = (connect_url_vtour or "").strip()
     smart = (connect_url_smartgrid or "").strip()
     pkg = normalize_package(package)
+    billing = normalize_billing(billing_period)
+    if not products and pkg:
+        products = products_for_package(pkg)
 
     if not label:
         return None, "Client label is required."
     if not products:
-        return None, "Select at least one product."
+        return None, "Select a package."
     if "smart-grid" in products and not smart:
         # One Connect Hub link is enough; reuse avatar connect URL when smart-grid needs it.
         smart = avatar
@@ -247,6 +273,7 @@ def create_invite_from_payload(
         connect_url_vtour=vtour or None,
         connect_url_smartgrid=smart or None,
         package=pkg or None,
+        billing_period=billing or None,
         email=email,
         portal_user_id=portal_user_id,
         client_id=client_id,
@@ -380,20 +407,32 @@ def package_label_for(raw: Optional[str]) -> str:
     return PACKAGE_LABELS.get(slug, "")
 
 
+def billing_label_for(raw: Optional[str]) -> str:
+    return BILLING_LABELS.get(normalize_billing(raw or ""), "")
+
+
+def package_display_for(invite: dict) -> str:
+    package = package_label_for(invite.get("package"))
+    billing = billing_label_for(invite.get("billing_period"))
+    if package and billing:
+        return f"{package} · {billing}"
+    return package or billing
+
+
 def invite_queue(invite: dict) -> str:
     status = (invite.get("status") or "pending").strip()
-    if status == "submitted" and invite.get("reviewed_at"):
-        return "submitted"
     if status == "submitted":
-        return "needs_review"
+        return "completed"
+    if status == "partial":
+        return "partial"
     return "waiting"
 
 
 def queue_label(queue: str) -> str:
     return {
-        "waiting": "Waiting on client",
-        "needs_review": "Needs review",
-        "submitted": "Submitted",
+        "waiting": "Waiting to start",
+        "partial": "Partial",
+        "completed": "Completed",
     }.get(queue, queue)
 
 
@@ -556,10 +595,14 @@ def merge_portal_clients(invites: List[dict]) -> List[dict]:
             portal_user_id = str(remote.get("portalUserId") or "").strip()
             client_id = str(remote.get("clientId") or "").strip()
             name = str(remote.get("name") or "").strip()
+            package = normalize_package(str(remote.get("package") or ""))
+            billing = normalize_billing(str(remote.get("billingPeriod") or ""))
             changed = (
                 (email and email != (invite.get("email") or ""))
                 or (portal_user_id and portal_user_id != (invite.get("portal_user_id") or ""))
                 or (client_id and client_id != (invite.get("client_id") or ""))
+                or (package and package != (invite.get("package") or ""))
+                or (billing and billing != (invite.get("billing_period") or ""))
             )
             if changed:
                 updated = db.update_invite_client_meta(
@@ -568,11 +611,15 @@ def merge_portal_clients(invites: List[dict]) -> List[dict]:
                     portal_user_id=portal_user_id or None,
                     client_id=client_id or None,
                     label=name or None,
+                    package=package or None,
+                    billing_period=billing or None,
                 )
                 if updated:
                     invite = {**invite, **updated}
         invite["product_labels"] = product_labels_for(invite.get("products") or [])
         invite["package_label"] = package_label_for(invite.get("package"))
+        invite["billing_label"] = billing_label_for(invite.get("billing_period"))
+        invite["package_display"] = package_display_for(invite)
         invite["queue"] = invite_queue(invite)
         invite["queue_label"] = queue_label(invite["queue"])
         invite["portal_url"] = portal_admin_url(invite)
@@ -906,21 +953,23 @@ def admin_home(
             or query in (inv.get("label") or "").lower()
             or query in (inv.get("email") or "").lower()
             or query in (inv.get("package_label") or "").lower()
+            or query in (inv.get("package_display") or "").lower()
+            or query in (inv.get("billing_label") or "").lower()
             or query in (inv.get("submission_company") or "").lower()
         ]
     counts = {
         "waiting": sum(1 for inv in invites if inv.get("queue") == "waiting"),
-        "needs_review": sum(1 for inv in invites if inv.get("queue") == "needs_review"),
-        "submitted": sum(1 for inv in invites if inv.get("queue") == "submitted"),
+        "partial": sum(1 for inv in invites if inv.get("queue") == "partial"),
+        "completed": sum(1 for inv in invites if inv.get("queue") == "completed"),
     }
     active_tab = (tab or "").strip()
-    if active_tab not in {"waiting", "needs_review", "submitted"}:
-        if counts["needs_review"]:
-            active_tab = "needs_review"
+    if active_tab not in {"waiting", "partial", "completed"}:
+        if counts["partial"]:
+            active_tab = "partial"
         elif counts["waiting"]:
             active_tab = "waiting"
         else:
-            active_tab = "submitted"
+            active_tab = "completed"
     visible = [inv for inv in invites if inv.get("queue") == active_tab]
     return templates.TemplateResponse(
         "admin_home.html",
@@ -946,18 +995,22 @@ async def admin_create_invite(
     connect_url_vtour: str = Form(""),
     connect_url_smartgrid: str = Form(""),
     package: str = Form(""),
-    products: List[str] = Form([]),
+    billing_period: str = Form(""),
 ):
     if not auth.is_admin(request):
         return admin_redirect_login(request)
 
+    if not normalize_billing(billing_period):
+        return admin_home(request, error="Select Monthly or Annually.")
+
     invite, error = create_invite_from_payload(
         label=label,
-        products=products,
+        products=[],
         connect_url_avatar=connect_url_avatar,
         connect_url_vtour=connect_url_vtour,
         connect_url_smartgrid=connect_url_smartgrid,
         package=package,
+        billing_period=billing_period,
     )
     if error:
         return admin_home(request, error=error)
@@ -971,6 +1024,7 @@ class InviteCreateBody(BaseModel):
     connect_url_vtour: str = ""
     connect_url_smartgrid: str = ""
     package: str = ""
+    billing_period: str = ""
     email: str = ""
     portal_user_id: str = ""
     client_id: str = ""
@@ -998,6 +1052,7 @@ async def api_create_invite(
         connect_url_vtour=str(payload.connect_url_vtour or ""),
         connect_url_smartgrid=str(payload.connect_url_smartgrid or ""),
         package=str(payload.package or ""),
+        billing_period=str(payload.billing_period or ""),
         email=str(payload.email or ""),
         portal_user_id=str(payload.portal_user_id or ""),
         client_id=str(payload.client_id or ""),
@@ -1119,6 +1174,8 @@ class InviteClientMetaBody(BaseModel):
     portal_user_id: Optional[str] = None
     client_id: Optional[str] = None
     label: Optional[str] = None
+    package: Optional[str] = None
+    billing_period: Optional[str] = None
 
 
 @app.patch("/api/invites/by-token/{token}/client-meta")
@@ -1139,6 +1196,8 @@ async def api_patch_invite_client_meta(
         portal_user_id=payload.portal_user_id,
         client_id=payload.client_id,
         label=payload.label,
+        package=payload.package,
+        billing_period=payload.billing_period,
     )
     return {
         "inviteId": updated["id"],

@@ -15,11 +15,6 @@
         <a href="{{ invite.portal_url }}" target="_blank" rel="noopener noreferrer"
            class="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold">Open portal admin</a>
         {% endif %}
-        {% if invite.queue == "needs_review" %}
-        <form method="post" action="{{ request.state.ops_prefix }}/admin/invites/{{ invite.id }}/reviewed">
-          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-800 text-white text-sm font-semibold">Mark reviewed</button>
-        </form>
-        {% endif %}
       </div>
     </div>
 
@@ -47,10 +42,8 @@
       <div class="p-4 rounded-xl border">
         <h3 class="font-semibold mb-2">Package</h3>
         <p>{% if invite.package_label %}{{ invite.package_label }}{% else %}<span class="text-slate-400">Not set</span>{% endif %}</p>
-        <h3 class="font-semibold mb-2 mt-4">Products</h3>
-        <ul class="list-disc ml-5">
-          {% for p in invite.product_labels %}<li>{{ p }}</li>{% endfor %}
-        </ul>
+        <h3 class="font-semibold mb-2 mt-4">Billing</h3>
+        <p>{% if invite.billing_label %}{{ invite.billing_label }}{% else %}<span class="text-slate-400">Not set</span>{% endif %}</p>
       </div>
       <div class="p-4 rounded-xl border">
         <h3 class="font-semibold mb-2">Client</h3>
