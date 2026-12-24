@@ -76,7 +76,16 @@ def init_db() -> None:
             """
         )
         cols = _table_columns(conn, "invites")
-        for col in ("connect_url_avatar", "connect_url_vtour", "connect_url_smartgrid", "package"):
+        for col in (
+            "connect_url_avatar",
+            "connect_url_vtour",
+            "connect_url_smartgrid",
+            "package",
+            "email",
+            "portal_user_id",
+            "client_id",
+            "reviewed_at",
+        ):
             if col not in cols:
                 conn.execute(f"ALTER TABLE invites ADD COLUMN {col} TEXT")
         sub_cols = _table_columns(conn, "submissions")
@@ -142,6 +151,9 @@ def create_invite(
     connect_url_vtour: Optional[str] = None,
     connect_url_smartgrid: Optional[str] = None,
     package: Optional[str] = None,
+    email: Optional[str] = None,
+    portal_user_id: Optional[str] = None,
+    client_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     token = secrets.token_urlsafe(24)
     products_list = list(products)
@@ -149,15 +161,18 @@ def create_invite(
     vtour = (connect_url_vtour or "").strip() or None
     smart = (connect_url_smartgrid or "").strip() or None
     pkg = (package or "").strip().lower() or None
+    email_val = (email or "").strip() or None
+    portal_id = (portal_user_id or "").strip() or None
+    client = (client_id or "").strip() or None
     with connect() as conn:
         cur = conn.execute(
             """
             INSERT INTO invites (
               token, label, products, connect_url,
               connect_url_avatar, connect_url_vtour, connect_url_smartgrid,
-              package, status, created_at
+              package, email, portal_user_id, client_id, status, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
             """,
             (
                 token,
@@ -168,6 +183,9 @@ def create_invite(
                 vtour,
                 smart,
                 pkg,
+                email_val,
+                portal_id,
+                client,
                 utc_now(),
             ),
         )
@@ -224,6 +242,54 @@ def update_invite_connect_urls(
             WHERE id = ?
             """,
             (avatar, avatar, vtour, smart, invite_id),
+        )
+    return get_invite(invite_id)
+
+
+def update_invite_client_meta(
+    invite_id: int,
+    *,
+    email: Optional[str] = None,
+    portal_user_id: Optional[str] = None,
+    client_id: Optional[str] = None,
+    label: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    invite = get_invite(invite_id)
+    if not invite:
+        return None
+    next_email = (email if email is not None else invite.get("email") or "").strip() or None
+    next_portal = (
+        portal_user_id if portal_user_id is not None else invite.get("portal_user_id") or ""
+    ).strip() or None
+    next_client = (
+        client_id if client_id is not None else invite.get("client_id") or ""
+    ).strip() or None
+    next_label = (label if label is not None else invite.get("label") or "").strip() or invite.get("label")
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE invites SET
+              email = ?,
+              portal_user_id = ?,
+              client_id = ?,
+              label = ?
+            WHERE id = ?
+            """,
+            (next_email, next_portal, next_client, next_label, invite_id),
+        )
+    return get_invite(invite_id)
+
+
+def mark_invite_reviewed(invite_id: int) -> Optional[Dict[str, Any]]:
+    invite = get_invite(invite_id)
+    if not invite:
+        return None
+    if invite.get("status") != "submitted":
+        return invite
+    with connect() as conn:
+        conn.execute(
+            "UPDATE invites SET reviewed_at = ? WHERE id = ?",
+            (utc_now(), invite_id),
         )
     return get_invite(invite_id)
 

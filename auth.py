@@ -34,7 +34,17 @@ def make_session_cookie() -> str:
     return _serializer().dumps(SESSION_VALUE)
 
 
+def came_through_ops_gate(request: Request) -> bool:
+    """Staff already passed the Service Dashboards password on /ops/digigrey."""
+    prefix = (request.headers.get("x-forwarded-prefix") or "").strip().rstrip("/")
+    if not prefix:
+        prefix = (getattr(request.state, "ops_prefix", "") or "").strip().rstrip("/")
+    return prefix == "/ops/digigrey"
+
+
 def is_admin(request: Request) -> bool:
+    if came_through_ops_gate(request):
+        return True
     raw = request.cookies.get(COOKIE_NAME)
     if not raw:
         return False

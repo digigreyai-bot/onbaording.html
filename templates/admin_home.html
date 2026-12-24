@@ -1,16 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Admin · AgentAssist+ Onboarding{% endblock %}
+{% block title %}Onboarding · AgentAssist+{% endblock %}
 {% block body %}
 <div class="max-w-6xl mx-auto p-4 md:p-8">
   <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8">
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
       <div>
-        <h1 class="text-3xl font-bold text-slate-800">Onboarding Admin</h1>
-        <p class="text-slate-600 mt-1">Create client form links and review submitted onboarding.</p>
+        <h1 class="text-3xl font-bold text-slate-800">Onboarding</h1>
+        <p class="text-slate-600 mt-1">Review client setup forms. Payment already creates the form link.</p>
       </div>
+      {% if not ops_gated %}
       <form method="post" action="{{ request.state.ops_prefix }}/admin/logout">
         <button class="px-4 py-2 rounded-lg bg-slate-200 text-slate-800 text-sm font-semibold" type="submit">Logout</button>
       </form>
+      {% endif %}
     </div>
 
     {% if error %}
@@ -20,12 +22,107 @@
     <p class="mb-4 text-sm text-teal-800 bg-teal-50 border border-teal-200 rounded px-3 py-2">{{ notice }}</p>
     {% endif %}
 
-    <section class="p-4 rounded-xl border bg-slate-50 mb-8">
-      <h2 class="font-semibold text-teal-800 mb-3">Create client invite</h2>
-      <form method="post" action="{{ request.state.ops_prefix }}/admin/invites" class="space-y-4" id="createInviteForm">
+    <form method="get" action="{{ request.state.ops_prefix }}/admin" class="mb-5 flex flex-col sm:flex-row gap-2">
+      <input
+        type="search"
+        name="q"
+        value="{{ query }}"
+        placeholder="Search name, email, or package"
+        class="flex-1 border rounded-lg px-3 py-2"
+      />
+      <button type="submit" class="px-4 py-2 rounded-lg bg-teal-800 text-white text-sm font-semibold">Search</button>
+    </form>
+
+    <div class="flex flex-wrap gap-2 mb-5">
+      <a href="{{ request.state.ops_prefix }}/admin?tab=waiting{% if query %}&q={{ query|urlencode }}{% endif %}"
+         class="px-3 py-2 rounded-lg text-sm font-semibold {% if active_tab == 'waiting' %}bg-teal-800 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">
+        Waiting on client ({{ counts.waiting }})
+      </a>
+      <a href="{{ request.state.ops_prefix }}/admin?tab=needs_review{% if query %}&q={{ query|urlencode }}{% endif %}"
+         class="px-3 py-2 rounded-lg text-sm font-semibold {% if active_tab == 'needs_review' %}bg-teal-800 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">
+        Needs review ({{ counts.needs_review }})
+      </a>
+      <a href="{{ request.state.ops_prefix }}/admin?tab=submitted{% if query %}&q={{ query|urlencode }}{% endif %}"
+         class="px-3 py-2 rounded-lg text-sm font-semibold {% if active_tab == 'submitted' %}bg-teal-800 text-white{% else %}bg-slate-100 text-slate-700{% endif %}">
+        Submitted ({{ counts.submitted }})
+      </a>
+    </div>
+
+    <section>
+      {% if not invites %}
+      <p class="text-slate-500 text-sm">No clients in this list.</p>
+      {% else %}
+      <div class="space-y-3 md:hidden">
+        {% for inv in invites %}
+        <article class="rounded-xl border p-4">
+          <p class="font-semibold text-slate-800">{{ inv.display_name }}</p>
+          <p class="text-sm text-slate-600 mt-1">{{ inv.email or "Not linked" }}</p>
+          <p class="text-sm text-slate-600 mt-1">{% if inv.package_label %}{{ inv.package_label }}{% else %}Package not set{% endif %}</p>
+          <p class="text-sm font-semibold mt-1 {% if inv.queue == 'submitted' %}text-emerald-700{% elif inv.queue == 'needs_review' %}text-amber-700{% else %}text-slate-700{% endif %}">
+            {% if inv.queue == "submitted" %}Submitted{% elif inv.queue == "needs_review" %}Needs review{% else %}Waiting on client{% endif %}
+          </p>
+          {% if inv.queue == "waiting" and inv.submission_pending %}
+          <p class="text-xs text-red-600 mt-1">{{ inv.submission_pending | join(", ") }}</p>
+          {% endif %}
+          <div class="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
+            <a class="text-teal-800 underline" href="{{ request.state.ops_prefix }}/admin/invites/{{ inv.id }}">Open</a>
+            {% if inv.portal_url %}
+            <a class="text-slate-700 underline" href="{{ inv.portal_url }}" target="_blank" rel="noopener noreferrer">Portal admin</a>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-sm border-collapse">
+          <thead>
+            <tr class="text-left border-b bg-slate-50">
+              <th class="p-2">Name</th>
+              <th class="p-2">Email</th>
+              <th class="p-2">Package</th>
+              <th class="p-2">Status</th>
+              <th class="p-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for inv in invites %}
+            <tr class="border-b">
+              <td class="p-2 font-medium">{{ inv.display_name }}</td>
+              <td class="p-2 text-slate-600">{{ inv.email or "Not linked" }}</td>
+              <td class="p-2">{% if inv.package_label %}{{ inv.package_label }}{% else %}<span class="text-slate-400">Not set</span>{% endif %}</td>
+              <td class="p-2">
+                {% if inv.queue == "submitted" %}
+                <span class="text-emerald-700 font-semibold">Submitted</span>
+                {% elif inv.queue == "needs_review" %}
+                <span class="text-amber-700 font-semibold">Needs review</span>
+                {% else %}
+                <span class="text-slate-700 font-semibold">Waiting on client</span>
+                {% if inv.submission_pending %}
+                <span class="block text-xs text-red-600 mt-0.5">{{ inv.submission_pending | join(", ") }}</span>
+                {% endif %}
+                {% endif %}
+              </td>
+              <td class="p-2 whitespace-nowrap">
+                <a class="text-teal-800 font-semibold underline" href="{{ request.state.ops_prefix }}/admin/invites/{{ inv.id }}">Open</a>
+                {% if inv.portal_url %}
+                <a class="ml-3 text-slate-700 font-semibold underline" href="{{ inv.portal_url }}" target="_blank" rel="noopener noreferrer">Portal admin</a>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+
+    <details class="mt-8 p-4 rounded-xl border bg-slate-50">
+      <summary class="cursor-pointer font-semibold text-slate-700">Manual invite</summary>
+      <p class="text-sm text-slate-500 mt-2 mb-3">Use this only if a paid client is missing a form link. Payment already creates invites.</p>
+      <form method="post" action="{{ request.state.ops_prefix }}/admin/invites" class="space-y-4">
         <div>
-          <label class="text-sm font-medium">Client label *</label>
-          <input required name="label" placeholder="e.g. Asim / ABC Realty" class="w-full border rounded px-3 py-2" />
+          <label class="text-sm font-medium">Client name *</label>
+          <input required name="label" placeholder="Client name" class="w-full border rounded px-3 py-2" />
         </div>
         <div>
           <label class="text-sm font-medium">Package</label>
@@ -40,91 +137,13 @@
           <label class="text-sm font-medium block mb-2">Products *</label>
           <div class="flex flex-wrap gap-3 text-sm">
             {% for key, label in product_options %}
-            <label class="border rounded px-3 py-2 bg-white"><input type="checkbox" name="products" value="{{ key }}" class="mr-2 product-check" data-product="{{ key }}" />{{ label }}</label>
+            <label class="border rounded px-3 py-2 bg-white"><input type="checkbox" name="products" value="{{ key }}" class="mr-2" />{{ label }}</label>
             {% endfor %}
           </div>
         </div>
-        <div class="space-y-3">
-          <h3 class="text-sm font-semibold text-slate-700">Connect links</h3>
-          <div>
-            <label class="text-sm font-medium">1) Avatar Studio connect link</label>
-            <input type="url" name="connect_url_avatar" placeholder="https://.../connect?t=..." class="w-full border rounded px-3 py-2" />
-            <p class="text-xs text-slate-500 mt-1">Required when Avatar Studio product is selected.</p>
-          </div>
-          <div id="smartGridLinkBox" class="hidden">
-            <label class="text-sm font-medium">2) Smart Grid connect link</label>
-            <input type="url" name="connect_url_smartgrid" id="smartGridLinkInput" placeholder="https://.../connect?t=..." class="w-full border rounded px-3 py-2" />
-            <p class="text-xs text-slate-500 mt-1">Required when Smart Grid is selected.</p>
-          </div>
-        </div>
-        <button type="submit" class="px-5 py-2 rounded-lg bg-teal-800 text-white font-semibold">Create &amp; get form link</button>
+        <button type="submit" class="px-5 py-2 rounded-lg bg-teal-800 text-white font-semibold">Create form link</button>
       </form>
-    </section>
-
-    <section>
-      <h2 class="font-semibold text-slate-800 mb-3">Invites</h2>
-      {% if not invites %}
-      <p class="text-slate-500 text-sm">No invites yet.</p>
-      {% else %}
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm border-collapse">
-          <thead>
-            <tr class="text-left border-b bg-slate-50">
-              <th class="p-2">ID</th>
-              <th class="p-2">Label</th>
-              <th class="p-2">Package</th>
-              <th class="p-2">Products</th>
-              <th class="p-2">Status</th>
-              <th class="p-2">Created</th>
-              <th class="p-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for inv in invites %}
-            <tr class="border-b">
-              <td class="p-2">{{ inv.id }}</td>
-              <td class="p-2 font-medium">{{ inv.label }}</td>
-              <td class="p-2">{% if inv.package %}{{ inv.package|capitalize }}{% else %}<span class="text-slate-400">-</span>{% endif %}</td>
-              <td class="p-2">{{ inv.products | join(", ") }}</td>
-              <td class="p-2">
-                {% if inv.status == "submitted" %}
-                <span class="text-emerald-700 font-semibold">submitted</span>
-                {% elif inv.status == "partial" %}
-                <span class="text-red-700 font-semibold">partial</span>
-                {% if inv.submission_pending %}
-                <span class="block text-xs text-red-600 mt-0.5">{{ inv.submission_pending | join(", ") }}</span>
-                {% endif %}
-                {% else %}
-                <span class="text-amber-700 font-semibold">pending</span>
-                {% endif %}
-              </td>
-              <td class="p-2 text-slate-500">{{ inv.created_at[:19] }}</td>
-              <td class="p-2"><a class="text-teal-800 font-semibold underline" href="{{ request.state.ops_prefix }}/admin/invites/{{ inv.id }}">Open</a></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% endif %}
-    </section>
+    </details>
   </div>
 </div>
-<script>
-  function syncSmartGridLinkBox() {
-    const checked = document.querySelector('.product-check[data-product="smart-grid"]');
-    const box = document.getElementById("smartGridLinkBox");
-    const input = document.getElementById("smartGridLinkInput");
-    if (!checked || !box) return;
-    if (checked.checked) {
-      box.classList.remove("hidden");
-    } else {
-      box.classList.add("hidden");
-      if (input) input.value = "";
-    }
-  }
-  document.querySelectorAll(".product-check").forEach(el => {
-    el.addEventListener("change", syncSmartGridLinkBox);
-  });
-  syncSmartGridLinkBox();
-</script>
 {% endblock %}

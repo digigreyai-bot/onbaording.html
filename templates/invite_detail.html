@@ -1,27 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Invite {{ invite.label }} · AgentAssist+{% endblock %}
+{% block title %}{{ invite.display_name or invite.label }} · Onboarding{% endblock %}
 {% block body %}
 <div class="max-w-4xl mx-auto p-4 md:p-8">
   <div class="bg-white rounded-2xl shadow-xl p-6 md:p-8 space-y-6">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
       <div>
-        <a href="{{ request.state.ops_prefix }}/admin" class="text-sm text-teal-800 underline">← Back</a>
-        <h1 class="text-2xl font-bold text-slate-800 mt-2">{{ invite.label }}</h1>
-        <p class="text-sm text-slate-600">Status:
-          {% if invite.status == "submitted" %}
-          <strong class="text-emerald-700">submitted</strong>
-          {% elif invite.status == "partial" %}
-          <strong class="text-red-700">partial</strong>
-          {% else %}
-          <strong class="text-amber-700">{{ invite.status }}</strong>
-          {% endif %}
-        </p>
+        <a href="{{ request.state.ops_prefix }}/admin?tab={{ invite.queue }}" class="text-sm text-teal-800 underline">Back to list</a>
+        <h1 class="text-2xl font-bold text-slate-800 mt-2">{{ invite.display_name or invite.label }}</h1>
+        <p class="text-sm text-slate-600 mt-1">{{ invite.email or "Email not linked" }}</p>
+        <p class="text-sm text-slate-600">Status: <strong>{{ invite.queue_label }}</strong></p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        {% if invite.portal_url %}
+        <a href="{{ invite.portal_url }}" target="_blank" rel="noopener noreferrer"
+           class="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-semibold">Open portal admin</a>
+        {% endif %}
+        {% if invite.queue == "needs_review" %}
+        <form method="post" action="{{ request.state.ops_prefix }}/admin/invites/{{ invite.id }}/reviewed">
+          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-800 text-white text-sm font-semibold">Mark reviewed</button>
+        </form>
+        {% endif %}
       </div>
     </div>
 
     {% if submission and submission.pending %}
     <div class="p-4 rounded-xl border border-red-300 bg-red-50 text-red-800">
-      <p class="font-bold">Pending: still needed from client</p>
+      <p class="font-bold">Still needed from client</p>
       <ul class="list-disc ml-5 mt-2 text-sm space-y-1">
         {% for item in submission.pending %}
         <li>{{ item }}</li>
@@ -32,7 +36,6 @@
 
     <div class="p-4 rounded-xl border bg-teal-50">
       <h2 class="font-semibold text-teal-900">Client form link</h2>
-      <p class="text-sm text-teal-900 mt-1">Send this via WhatsApp or email. The client will open this page and fill the form.</p>
       <div class="flex flex-wrap gap-2 mt-3">
         <input id="clientLink" readonly class="flex-1 min-w-[220px] border rounded px-3 py-2 bg-white text-sm" value="{{ client_url }}" />
         <button type="button" id="copyBtn" class="px-4 py-2 rounded-lg bg-teal-800 text-white text-sm font-semibold">Copy link</button>
@@ -43,60 +46,72 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
       <div class="p-4 rounded-xl border">
         <h3 class="font-semibold mb-2">Package</h3>
-        <p>{% if invite.package %}{{ invite.package|capitalize }}{% else %}<span class="text-slate-400">Not set</span>{% endif %}</p>
+        <p>{% if invite.package_label %}{{ invite.package_label }}{% else %}<span class="text-slate-400">Not set</span>{% endif %}</p>
         <h3 class="font-semibold mb-2 mt-4">Products</h3>
         <ul class="list-disc ml-5">
-          {% for p in invite.products %}<li>{{ p }}</li>{% endfor %}
+          {% for p in invite.product_labels %}<li>{{ p }}</li>{% endfor %}
         </ul>
       </div>
       <div class="p-4 rounded-xl border">
-        <h3 class="font-semibold mb-2">Connect links</h3>
-        <ul class="space-y-2">
-          {% if invite.connect_url_avatar %}
-          <li><span class="text-slate-600">Avatar Studio:</span><br /><a class="text-teal-800 break-all underline" href="{{ invite.connect_url_avatar }}" target="_blank">{{ invite.connect_url_avatar }}</a></li>
-          {% endif %}
-          {% if invite.connect_url_vtour %}
-          <li><span class="text-slate-600">VTour:</span><br /><a class="text-teal-800 break-all underline" href="{{ invite.connect_url_vtour }}" target="_blank">{{ invite.connect_url_vtour }}</a></li>
-          {% endif %}
-          {% if invite.connect_url_smartgrid %}
-          <li><span class="text-slate-600">Smart Grid:</span><br /><a class="text-teal-800 break-all underline" href="{{ invite.connect_url_smartgrid }}" target="_blank">{{ invite.connect_url_smartgrid }}</a></li>
-          {% endif %}
-          {% if not invite.connect_url_avatar and not invite.connect_url_vtour and not invite.connect_url_smartgrid %}
-          <li class="text-slate-500">None</li>
-          {% endif %}
-        </ul>
+        <h3 class="font-semibold mb-2">Client</h3>
+        <p><strong>Email:</strong> {{ invite.email or "Not linked" }}</p>
+        {% if invite.client_id %}
+        <p class="mt-1"><strong>Client ID:</strong> {{ invite.client_id }}</p>
+        {% endif %}
       </div>
     </div>
 
     {% if submission %}
-    <div class="p-4 rounded-xl border {% if submission.pending %}bg-amber-50{% else %}bg-emerald-50{% endif %} space-y-3">
+    <div class="p-4 rounded-xl border {% if submission.pending %}bg-amber-50{% else %}bg-emerald-50{% endif %} space-y-4">
       <h2 class="font-semibold {% if submission.pending %}text-amber-900{% else %}text-emerald-900{% endif %}">
         {% if submission.pending %}Partial submission{% else %}Submission{% endif %}
       </h2>
-      <p class="text-sm"><strong>Company:</strong> {{ submission.company or "Not set" }}</p>
-      <p class="text-sm"><strong>Phone:</strong> {{ submission.phone or "Not set" }}</p>
-      <p class="text-sm"><strong>City / Country:</strong> {{ submission.city or "Not set" }} / {{ submission.country or "Not set" }}</p>
-      <p class="text-sm"><strong>First saved:</strong> {{ submission.created_at }}</p>
-      {% if submission.updated_at %}
-      <p class="text-sm"><strong>Last updated:</strong> {{ submission.updated_at }}</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+        <p><strong>Company:</strong> {{ submission.company or "Not set" }}</p>
+        <p><strong>Phone:</strong> {{ submission.phone or "Not set" }}</p>
+        <p><strong>City:</strong> {{ submission.city or "Not set" }}</p>
+        <p><strong>Country:</strong> {{ submission.country or "Not set" }}</p>
+      </div>
+
+      {% if answers %}
+      <div>
+        <h3 class="font-semibold text-emerald-900 mb-2">Answers</h3>
+        <div class="space-y-2">
+          {% for row in answers %}
+          <div class="rounded-lg bg-white border px-3 py-2 text-sm">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ row.label }}</p>
+            <p class="mt-1 whitespace-pre-wrap break-words">{{ row.value }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
       {% endif %}
 
-      <h3 class="font-semibold text-emerald-900 pt-2">Details</h3>
-      <pre class="text-xs bg-white border rounded p-3 overflow-x-auto whitespace-pre-wrap">{{ submission.payload | tojson(indent=2) }}</pre>
-
-      <h3 class="font-semibold text-emerald-900">Files</h3>
-      {% if submission.files %}
-      <ul class="text-sm space-y-1">
-        {% for key, fname in submission.files.items() %}
-        <li>
-          <span class="text-slate-600">{{ key }}:</span>
-          <a class="text-teal-800 underline font-medium" href="{{ request.state.ops_prefix }}/admin/files/{{ submission.id }}/{{ key }}">{{ fname }}</a>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="text-sm text-slate-500">No files uploaded.</p>
-      {% endif %}
+      <div>
+        <h3 class="font-semibold text-emerald-900 mb-2">Files</h3>
+        {% if files %}
+        <div class="space-y-4">
+          {% for file in files %}
+          <div class="rounded-xl bg-white border p-3">
+            <p class="font-semibold text-sm">{{ file.label }}</p>
+            <p class="text-xs text-slate-500 break-all mb-2">{{ file.name }}</p>
+            {% if file.kind == "image" %}
+            <img src="{{ request.state.ops_prefix }}{{ file.preview }}" alt="{{ file.label }}" class="max-h-56 rounded-lg border mb-2" />
+            {% elif file.kind == "video" %}
+            <video src="{{ request.state.ops_prefix }}{{ file.preview }}" controls class="w-full max-h-72 rounded-lg bg-black mb-2"></video>
+            {% elif file.kind == "audio" %}
+            <audio src="{{ request.state.ops_prefix }}{{ file.preview }}" controls class="w-full mb-2"></audio>
+            {% elif file.kind == "pdf" %}
+            <iframe src="{{ request.state.ops_prefix }}{{ file.preview }}" title="{{ file.label }}" class="w-full h-64 rounded-lg border mb-2"></iframe>
+            {% endif %}
+            <a class="text-teal-800 underline font-medium text-sm" href="{{ request.state.ops_prefix }}{{ file.href }}">Download</a>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-sm text-slate-500">No files uploaded.</p>
+        {% endif %}
+      </div>
     </div>
     {% else %}
     <p class="text-amber-800 text-sm bg-amber-50 border border-amber-200 rounded px-3 py-2">Client has not submitted yet.</p>
@@ -109,7 +124,7 @@
     try {
       await navigator.clipboard.writeText(input.value);
       const btn = document.getElementById("copyBtn");
-      btn.textContent = "Copied!";
+      btn.textContent = "Copied";
       setTimeout(() => { btn.textContent = "Copy link"; }, 1500);
     } catch (e) {
       input.select();

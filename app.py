@@ -49,11 +49,51 @@ MAX_FILES_PER_FIELD = 3
 MAX_PROJECT_FILES = MAX_FILES_PER_FIELD
 PRODUCT_OPTIONS = [
     ("avatar-studio", "Avatar Studio"),
-    ("lead-flow-call", "LeadFlow"),
+    ("lead-flow-call", "Lead Flow"),
     ("market-pulse", "Market Pulse"),
     ("call-pilot", "Call Pilot"),
     ("smart-grid", "Smart Grid"),
 ]
+DASHBOARD_BASE_URL = (
+    os.getenv("DASHBOARD_BASE_URL") or "https://dashboard.agentassistplus.com"
+).rstrip("/")
+FIELD_LABELS = {
+    "common__website": "Website",
+    "common__tagline": "Brand tagline",
+    "common__brand_color": "Brand color",
+    "common__brand_color_1": "Brand color",
+    "common__brand_color_2": "Brand color 2",
+    "common__brand_color_3": "Brand color 3",
+    "common__brand_notes": "Brand notes",
+    "common__projects": "Units for sale",
+    "smartgrid__sources": "Smart Grid sources",
+    "smartgrid__tagline": "Brand tagline",
+    "marketpulse__email": "Market Pulse email",
+    "marketpulse__app_password": "Market Pulse app password",
+    "leadflow__projects": "Units for sale",
+    "callpilot__projects": "Units for sale",
+}
+HIDDEN_PAYLOAD_KEYS = {
+    "common__company",
+    "common__phone",
+    "common__phone_dial",
+    "common__phone_national",
+    "common__city",
+    "common__country",
+}
+FILE_LABELS = {
+    "common__logo": "Logo",
+    "smartgrid__logo": "Logo",
+    "marketpulse__logo": "Logo",
+    "avatar__video": "Avatar Studio video",
+    "avatar__voice_sample": "Avatar Studio voice",
+    "marketpulse__leads": "Lead file",
+    "leadflow__projects_file": "Units file",
+    "callpilot__projects_file": "Units file",
+    "common__projects_file_1": "Units file",
+    "common__projects_file_2": "Units file 2",
+    "common__projects_file_3": "Units file 3",
+}
 PRODUCT_LABELS = dict(PRODUCT_OPTIONS)
 PACKAGE_LABELS = {
     "basic": "Basic",
@@ -179,6 +219,9 @@ def create_invite_from_payload(
     connect_url_vtour: str = "",
     connect_url_smartgrid: str = "",
     package: str = "",
+    email: str = "",
+    portal_user_id: str = "",
+    client_id: str = "",
 ) -> tuple[Optional[dict], Optional[str]]:
     label = (label or "").strip()
     products = [p for p in products if p in PRODUCT_LABELS]
@@ -191,15 +234,11 @@ def create_invite_from_payload(
         return None, "Client label is required."
     if not products:
         return None, "Select at least one product."
-    if "avatar-studio" in products and not avatar:
-        return None, "Avatar Studio connect link is required when Avatar Studio is selected."
     if "smart-grid" in products and not smart:
         # One Connect Hub link is enough; reuse avatar connect URL when smart-grid needs it.
         smart = avatar
     if "smart-grid" not in products:
         smart = ""
-    if "smart-grid" in products and not smart:
-        return None, "Smart Grid connect link is required when Smart Grid is selected."
 
     invite = db.create_invite(
         label,
@@ -208,6 +247,9 @@ def create_invite_from_payload(
         connect_url_vtour=vtour or None,
         connect_url_smartgrid=smart or None,
         package=pkg or None,
+        email=email,
+        portal_user_id=portal_user_id,
+        client_id=client_id,
     )
     return invite, None
 
@@ -327,6 +369,220 @@ def display_filename(stored: str) -> str:
         if name.startswith(prefix):
             return name[len(prefix) :]
     return name
+
+
+def product_labels_for(products: list) -> List[str]:
+    return [PRODUCT_LABELS.get(p, p) for p in (products or [])]
+
+
+def package_label_for(raw: Optional[str]) -> str:
+    slug = normalize_package(raw or "")
+    return PACKAGE_LABELS.get(slug, "")
+
+
+def invite_queue(invite: dict) -> str:
+    status = (invite.get("status") or "pending").strip()
+    if status == "submitted" and invite.get("reviewed_at"):
+        return "submitted"
+    if status == "submitted":
+        return "needs_review"
+    return "waiting"
+
+
+def queue_label(queue: str) -> str:
+    return {
+        "waiting": "Waiting on client",
+        "needs_review": "Needs review",
+        "submitted": "Submitted",
+    }.get(queue, queue)
+
+
+def portal_admin_url(invite: dict) -> str:
+    portal_id = str(invite.get("portal_user_id") or "").strip()
+    if not portal_id:
+        return ""
+    return f"{DASHBOARD_BASE_URL}/admin/client/{portal_id}"
+
+
+def human_field_label(key: str) -> str:
+    if key in FIELD_LABELS:
+        return FIELD_LABELS[key]
+    if key in FILE_LABELS:
+        return FILE_LABELS[key]
+    for base, label in FILE_LABELS.items():
+        if key.startswith(f"{base}_"):
+            return f"{label} {key.rsplit('_', 1)[-1]}"
+    return str(key or "").replace("__", " ").replace("_", " ").strip().title()
+
+
+def file_kind(filename: str) -> str:
+    ext = Path(filename or "").suffix.lower()
+    if ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}:
+        return "image"
+    if ext in {".mp4", ".mov", ".webm", ".mkv", ".m4v"}:
+        return "video"
+    if ext in {".mp3", ".wav", ".m4a", ".ogg", ".aac"}:
+        return "audio"
+    if ext == ".pdf":
+        return "pdf"
+    return "file"
+
+
+def labeled_answers(invite: Optional[dict], submission: Optional[dict]) -> List[dict]:
+    if not submission:
+        return []
+    payload = dict(submission.get("payload") or {})
+    payload, _files = mirror_shared_fields(
+        list((invite or {}).get("products") or []),
+        payload,
+        dict(submission.get("files") or {}),
+    )
+    products = list((invite or {}).get("products") or [])
+    rows = []
+    seen = set()
+    preferred = [
+        "common__website",
+        "common__brand_color",
+        "common__brand_color_2",
+        "common__brand_color_3",
+        "common__tagline",
+        "common__brand_notes",
+        "common__projects",
+    ]
+    if "smart-grid" in products:
+        preferred.append("smartgrid__sources")
+    if "market-pulse" in products:
+        preferred.extend(["marketpulse__email", "marketpulse__app_password"])
+    always_show = set(preferred)
+    keys = preferred + [k for k in payload.keys() if k not in preferred]
+    for key in keys:
+        if key in HIDDEN_PAYLOAD_KEYS or key in seen:
+            continue
+        seen.add(key)
+        value = payload.get(key)
+        text = "" if value is None else str(value).strip()
+        if key == "marketpulse__app_password" and text:
+            text = "Saved"
+        if not text:
+            if key not in always_show:
+                continue
+            text = "Not set"
+        rows.append({"key": key, "label": human_field_label(key), "value": text})
+    return rows
+
+
+def labeled_files(invite: dict, submission: Optional[dict]) -> List[dict]:
+    files = dict((submission or {}).get("files") or {})
+    rows = []
+    seen_stored = set()
+    preferred_bases = [
+        "common__logo",
+        "smartgrid__logo",
+        "marketpulse__logo",
+        "avatar__video",
+        "avatar__voice_sample",
+        "marketpulse__leads",
+        "common__projects_file",
+        "leadflow__projects_file",
+        "callpilot__projects_file",
+    ]
+    ordered_keys = []
+    for base in preferred_bases:
+        for slot in file_slots(base):
+            if slot in files:
+                ordered_keys.append(slot)
+    ordered_keys.extend(k for k in files.keys() if k not in ordered_keys)
+    for key in ordered_keys:
+        stored = files.get(key)
+        stored_name = str(stored or "").strip()
+        if not stored_name or stored_name in seen_stored:
+            continue
+        seen_stored.add(stored_name)
+        display = display_filename(stored_name)
+        submission_id = (submission or {}).get("id")
+        href = ""
+        preview = ""
+        if submission_id:
+            href = f"/admin/files/{submission_id}/{key}"
+            preview = f"{href}?preview=1"
+        rows.append(
+            {
+                "key": key,
+                "label": human_field_label(key),
+                "name": display,
+                "kind": file_kind(display),
+                "href": href,
+                "preview": preview,
+            }
+        )
+    return rows
+
+
+def merge_portal_clients(invites: List[dict]) -> List[dict]:
+    """Fill email and portal user id from Contabo when older invites lack them."""
+    base = (
+        os.getenv("CONTABO_API_URL")
+        or os.getenv("AGENTASSIST_API_URL")
+        or ""
+    ).strip().rstrip("/")
+    key = ONBOARDING_HTML_API_KEY
+    remote_rows = []
+    if base and key:
+        req = urllib.request.Request(
+            f"{base}/api/onboarding/ops-clients",
+            headers={"X-Onboarding-Api-Key": key},
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                payload = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+                remote_rows = payload.get("clients") or []
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            print(f"[onboarding] Contabo client lookup skipped: {exc}")
+    by_invite = {}
+    by_token = {}
+    for row in remote_rows:
+        invite_id = str(row.get("inviteId") or "").strip()
+        token = str(row.get("token") or "").strip()
+        if invite_id:
+            by_invite[invite_id] = row
+        if token:
+            by_token[token] = row
+    out = []
+    for invite in invites:
+        remote = by_invite.get(str(invite.get("id"))) or by_token.get(str(invite.get("token") or ""))
+        if remote:
+            email = str(remote.get("email") or "").strip()
+            portal_user_id = str(remote.get("portalUserId") or "").strip()
+            client_id = str(remote.get("clientId") or "").strip()
+            name = str(remote.get("name") or "").strip()
+            changed = (
+                (email and email != (invite.get("email") or ""))
+                or (portal_user_id and portal_user_id != (invite.get("portal_user_id") or ""))
+                or (client_id and client_id != (invite.get("client_id") or ""))
+            )
+            if changed:
+                updated = db.update_invite_client_meta(
+                    invite["id"],
+                    email=email or None,
+                    portal_user_id=portal_user_id or None,
+                    client_id=client_id or None,
+                    label=name or None,
+                )
+                if updated:
+                    invite = {**invite, **updated}
+        invite["product_labels"] = product_labels_for(invite.get("products") or [])
+        invite["package_label"] = package_label_for(invite.get("package"))
+        invite["queue"] = invite_queue(invite)
+        invite["queue_label"] = queue_label(invite["queue"])
+        invite["portal_url"] = portal_admin_url(invite)
+        invite["display_name"] = (
+            (invite.get("submission_company") or "").strip()
+            or (invite.get("label") or "").strip()
+            or "Client"
+        )
+        out.append(invite)
+    return out
 
 
 def _collect_slots(files: dict, base: str) -> List[str]:
@@ -631,17 +887,53 @@ def admin_logout(request: Request):
 
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin_home(request: Request, notice: Optional[str] = None, error: Optional[str] = None):
+def admin_home(
+    request: Request,
+    notice: Optional[str] = None,
+    error: Optional[str] = None,
+    tab: Optional[str] = None,
+    q: Optional[str] = None,
+):
     if not auth.is_admin(request):
         return admin_redirect_login(request)
+    invites = merge_portal_clients(db.list_invites())
+    query = (q or "").strip().lower()
+    if query:
+        invites = [
+            inv
+            for inv in invites
+            if query in (inv.get("display_name") or "").lower()
+            or query in (inv.get("label") or "").lower()
+            or query in (inv.get("email") or "").lower()
+            or query in (inv.get("package_label") or "").lower()
+            or query in (inv.get("submission_company") or "").lower()
+        ]
+    counts = {
+        "waiting": sum(1 for inv in invites if inv.get("queue") == "waiting"),
+        "needs_review": sum(1 for inv in invites if inv.get("queue") == "needs_review"),
+        "submitted": sum(1 for inv in invites if inv.get("queue") == "submitted"),
+    }
+    active_tab = (tab or "").strip()
+    if active_tab not in {"waiting", "needs_review", "submitted"}:
+        if counts["needs_review"]:
+            active_tab = "needs_review"
+        elif counts["waiting"]:
+            active_tab = "waiting"
+        else:
+            active_tab = "submitted"
+    visible = [inv for inv in invites if inv.get("queue") == active_tab]
     return templates.TemplateResponse(
         "admin_home.html",
         {
             "request": request,
-            "invites": db.list_invites(),
+            "invites": visible,
+            "counts": counts,
+            "active_tab": active_tab,
+            "query": q or "",
             "product_options": PRODUCT_OPTIONS,
             "notice": notice,
             "error": error,
+            "ops_gated": auth.came_through_ops_gate(request),
         },
     )
 
@@ -679,6 +971,9 @@ class InviteCreateBody(BaseModel):
     connect_url_vtour: str = ""
     connect_url_smartgrid: str = ""
     package: str = ""
+    email: str = ""
+    portal_user_id: str = ""
+    client_id: str = ""
 
 
 @app.post("/api/invites")
@@ -703,6 +998,9 @@ async def api_create_invite(
         connect_url_vtour=str(payload.connect_url_vtour or ""),
         connect_url_smartgrid=str(payload.connect_url_smartgrid or ""),
         package=str(payload.package or ""),
+        email=str(payload.email or ""),
+        portal_user_id=str(payload.portal_user_id or ""),
+        client_id=str(payload.client_id or ""),
     )
     if error:
         return JSONResponse({"error": error}, status_code=400)
@@ -725,7 +1023,12 @@ def admin_invite_detail(request: Request, invite_id: int):
     invite = db.get_invite(invite_id)
     if not invite:
         return admin_redirect(request, "/admin")
+    invite = merge_portal_clients([invite])[0]
     submission = db.get_submission_by_invite(invite_id)
+    answers = labeled_answers(invite, submission)
+    files = labeled_files(invite, submission)
+    if submission and (submission.get("company") or "").strip():
+        invite["display_name"] = submission.get("company").strip()
     return templates.TemplateResponse(
         "invite_detail.html",
         {
@@ -733,12 +1036,28 @@ def admin_invite_detail(request: Request, invite_id: int):
             "invite": invite,
             "submission": submission,
             "client_url": client_form_url(request, invite["token"]),
+            "answers": answers,
+            "files": files,
+            "ops_gated": auth.came_through_ops_gate(request),
         },
     )
 
 
+@app.post("/admin/invites/{invite_id}/reviewed")
+def admin_mark_reviewed(request: Request, invite_id: int):
+    if not auth.is_admin(request):
+        return admin_redirect_login(request)
+    db.mark_invite_reviewed(invite_id)
+    return admin_redirect(request, f"/admin/invites/{invite_id}")
+
+
 @app.get("/admin/files/{submission_id}/{field_name}")
-def admin_download_file(request: Request, submission_id: int, field_name: str):
+def admin_download_file(
+    request: Request,
+    submission_id: int,
+    field_name: str,
+    preview: Optional[str] = None,
+):
     if not auth.is_admin(request):
         return admin_redirect_login(request)
     submission = db.get_submission(submission_id)
@@ -751,7 +1070,9 @@ def admin_download_file(request: Request, submission_id: int, field_name: str):
     path = db.upload_dir_for_invite(submission["invite_id"]) / stored_name
     if not path.is_file():
         return admin_redirect(request, f"/admin/invites/{submission['invite_id']}")
-    return FileResponse(path, filename=stored_name)
+    if str(preview or "").strip() in {"1", "true", "yes"}:
+        return FileResponse(path, filename=display_filename(stored_name), content_disposition_type="inline")
+    return FileResponse(path, filename=display_filename(stored_name))
 
 
 @app.get("/api/invites/{invite_id}")
@@ -790,6 +1111,41 @@ async def api_get_invite_by_token(
         "status": invite.get("status"),
         "label": invite.get("label"),
         "token": invite.get("token"),
+    }
+
+
+class InviteClientMetaBody(BaseModel):
+    email: Optional[str] = None
+    portal_user_id: Optional[str] = None
+    client_id: Optional[str] = None
+    label: Optional[str] = None
+
+
+@app.patch("/api/invites/by-token/{token}/client-meta")
+async def api_patch_invite_client_meta(
+    token: str,
+    payload: InviteClientMetaBody = Body(...),
+    x_onboarding_api_key: Optional[str] = Header(default=None, alias="X-Onboarding-Api-Key"),
+):
+    auth_error = require_api_key(x_onboarding_api_key)
+    if auth_error:
+        return auth_error
+    invite = db.get_invite_by_token(token)
+    if not invite:
+        return JSONResponse({"error": "Invite not found"}, status_code=404)
+    updated = db.update_invite_client_meta(
+        invite["id"],
+        email=payload.email,
+        portal_user_id=payload.portal_user_id,
+        client_id=payload.client_id,
+        label=payload.label,
+    )
+    return {
+        "inviteId": updated["id"],
+        "email": updated.get("email"),
+        "portal_user_id": updated.get("portal_user_id"),
+        "client_id": updated.get("client_id"),
+        "label": updated.get("label"),
     }
 
 
